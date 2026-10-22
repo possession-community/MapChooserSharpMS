@@ -209,13 +209,22 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
             if (!ReferenceEquals(_voteManager.CurrentSession, originalSession))
                 return;
 
+            // Checked before SetVoteOptions, which clears the initial round's
+            // votes that the top voted option is taken from.
+            var participants = GetVoteParticipants();
+            if (participants.Count == 0)
+            {
+                _logger.LogInformation("No eligible voters for the runoff vote; taking the top voted option");
+                HandleWinner(originalSession, originalSession.GetTopVotedOption());
+                return;
+            }
+
             var freshOptions = runoffCandidates
                 .Select(c => (IMapVoteOption)new MapVoteOption(c.MapName, c.MapConfig))
                 .ToList();
 
             originalSession.SetVoteOptions(freshOptions);
 
-            var participants = GetVoteParticipants();
             if (!StartNativeVote(originalSession, freshOptions, participants, true))
             {
                 HandleWinner(originalSession, originalSession.GetTopVotedOption());
@@ -791,6 +800,16 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
             var cancelledParams = new MapVoteCancelledParams(_plugin, _moduleBase, null, SnapshotNominations());
             _eventManager.Fire<IMapVoteEventListener>(e => e.OnMapVoteCancelled(cancelledParams));
             ResetToNoActiveVote(session);
+            return;
+        }
+
+        // Nobody can vote (e.g. only excluded spectators are online): waiting
+        // out the vote would end in the no-votes random pick anyway.
+        if (participants.Count == 0)
+        {
+            _logger.LogInformation("No eligible voters; picking the next map at random without a vote");
+            NotifyExcludedSpectators();
+            HandleVoteResult(session, isRunoff: false);
             return;
         }
 
