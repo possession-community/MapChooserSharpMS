@@ -55,8 +55,6 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
 
     private Guid _countdownTimerId = Guid.Empty;
     private Guid _voteEndTimerId = Guid.Empty;
-    private float _voteDuration;
-    private DateTime _voteStartTime;
 
     internal Func<float>? CustomWinnerThresholdProvider { get; set; }
 
@@ -628,8 +626,11 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
         MapVoteInformation session,
         int totalSeconds)
     {
-        _voteDuration = totalSeconds;
-        _voteStartTime = DateTime.UtcNow;
+        // Count timer ticks rather than measuring wall-clock time. The timer
+        // runs on game frame time, so the wall-clock elapsed at each tick sits
+        // a few ms either side of a whole second; truncating it to int then
+        // repeated one number and skipped the next (e.g. "6, 6, 4").
+        int remaining = totalSeconds;
 
         _countdownTimerId = _plugin.SharedSystem.GetModSharp().PushTimer(() =>
         {
@@ -654,8 +655,7 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
                 return;
             }
 
-            int elapsed = (int)(DateTime.UtcNow - _voteStartTime).TotalSeconds;
-            int remaining = totalSeconds - elapsed;
+            remaining--;
 
             if (remaining <= 0)
             {
@@ -848,8 +848,8 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
 
     private void StartVoteEndCountdown(MapVoteInformation session, float durationSeconds)
     {
-        var startTime = DateTime.UtcNow;
-        int totalSeconds = (int)durationSeconds;
+        // Tick counter for the same reason as StartPreVoteCountdown.
+        int remaining = (int)durationSeconds;
 
         _voteEndTimerId = _plugin.SharedSystem.GetModSharp().PushTimer(() =>
         {
@@ -859,8 +859,7 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
                 return;
             }
 
-            int elapsed = (int)(DateTime.UtcNow - startTime).TotalSeconds;
-            int remaining = totalSeconds - elapsed;
+            remaining--;
 
             if (remaining <= 0)
             {
