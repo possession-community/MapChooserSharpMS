@@ -848,6 +848,12 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
 
     private void StartVoteEndCountdown(MapVoteInformation session, float durationSeconds)
     {
+        // A runoff starts this again while the initial round's timer can still
+        // be running (NVM ends a vote early once everyone has voted). Left
+        // alive, that timer would keep showing stale numbers and, on reaching
+        // zero, stop whichever timer _voteEndTimerId points to by then.
+        StopVoteEndTimer();
+
         // Tick counter for the same reason as StartPreVoteCountdown.
         int remaining = (int)durationSeconds;
 
