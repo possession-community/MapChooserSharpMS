@@ -10,6 +10,7 @@ using MapChooserSharpMS.Modules.EventManager;
 using MapChooserSharpMS.Modules.PluginConfig.Interfaces;
 using MapChooserSharpMS.Shared.Events.MapCycle;
 using MapChooserSharpMS.Shared.Events.MapCycle.Params;
+using MapChooserSharpMS.Modules.MapConfig.Services;
 using MapChooserSharpMS.Shared.MapConfig;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -550,7 +551,11 @@ internal sealed class McsWorkshopSyncController(IServiceProvider serviceProvider
             @"^\[" + Regex.Escape(mapName) + @"\]\s*$",
             RegexOptions.Multiline | RegexOptions.IgnoreCase);
 
-        foreach (string filePath in Directory.EnumerateFiles(configDirectory, "*.toml", SearchOption.AllDirectories))
+        // Same files as the map config loader. Every file that defines the
+        // section gets the flag: the loader uses the last definition, so
+        // writing only to the first file could leave the map enabled.
+        bool modified = false;
+        foreach (string filePath in MapConfigParsingService.GetTomlFilesInLoadOrder(configDirectory))
         {
             try
             {
@@ -563,7 +568,7 @@ internal sealed class McsWorkshopSyncController(IServiceProvider serviceProvider
                     continue;
 
                 File.WriteAllText(filePath, updated, Encoding.UTF8);
-                return true;
+                modified = true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -571,7 +576,7 @@ internal sealed class McsWorkshopSyncController(IServiceProvider serviceProvider
             }
         }
 
-        return false;
+        return modified;
     }
 
     private static string InsertOrReplaceDisabled(string content, string mapName)

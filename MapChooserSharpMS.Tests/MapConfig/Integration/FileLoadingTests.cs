@@ -134,4 +134,126 @@ public class FileLoadingTests : IDisposable
         Assert.True(result!.MapConfigsNameMapping.ContainsKey("ze_maps_toml"));
         Assert.False(result.MapConfigsNameMapping.ContainsKey("ze_other"));
     }
+
+    // ================================================================
+    // Load order and duplicate sections across files
+    // ================================================================
+
+    [Fact]
+    public void GetTomlFilesInLoadOrder_SortsByRelativePath()
+    {
+        Directory.CreateDirectory(Path.Combine(_tempDir, "sub"));
+        File.WriteAllText(Path.Combine(_tempDir, "sub", "c.toml"), "");
+        File.WriteAllText(Path.Combine(_tempDir, "b.toml"), "");
+        File.WriteAllText(Path.Combine(_tempDir, "a.toml"), "");
+
+        var files = MapConfigParsingService.GetTomlFilesInLoadOrder(_tempDir)
+            .Select(f => Path.GetRelativePath(_tempDir, f).Replace('\\', '/'))
+            .ToList();
+
+        Assert.Equal(["a.toml", "b.toml", "sub/c.toml"], files);
+    }
+
+    [Fact]
+    public void GetTomlFilesInLoadOrder_MapsTomlOnly()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "a.toml"), "");
+        File.WriteAllText(Path.Combine(_tempDir, "maps.toml"), "");
+
+        var file = Assert.Single(MapConfigParsingService.GetTomlFilesInLoadOrder(_tempDir));
+        Assert.Equal("maps.toml", Path.GetFileName(file));
+    }
+
+    [Fact]
+    public void ParseConfigs_DuplicateMap_LastFileWins_AndWarns()
+    {
+        // Written in reverse so creation order does not decide the result.
+        File.WriteAllText(Path.Combine(_tempDir, "z.toml"), "[ze_dup]\nMaxExtends = 7\n");
+        Directory.CreateDirectory(Path.Combine(_tempDir, "sub"));
+        File.WriteAllText(Path.Combine(_tempDir, "sub", "a.toml"), "[ze_dup]\nMaxExtends = 5\nMapTime = 30\n");
+
+        var result = _service.ParseConfigs(_tempDir);
+
+        Assert.NotNull(result);
+        var config = result!.MapConfigsNameMapping["ze_dup"].First().MapConfig;
+        Assert.Equal(7, config.MaxExtends);
+        Assert.NotEqual(30, config.MapTime); // nothing is merged from sub/a.toml
+
+        var warning = Assert.Single(_service.Warnings, w => w.Contains("[ze_dup]"));
+        Assert.Contains("sub/a.toml, z.toml", warning);
+    }
+
+    [Fact]
+    public void ParseConfigs_DuplicateGroup_MapsUseTheSameDefinitionAsTheGroup()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "a_groups.toml"), """
+            [MapChooserSharpSettings.Groups.Dup]
+            MaxExtends = 4
+            """);
+        File.WriteAllText(Path.Combine(_tempDir, "b_groups.toml"), """
+            [MapChooserSharpSettings.Groups.Dup]
+            MaxExtends = 6
+            """);
+        File.WriteAllText(Path.Combine(_tempDir, "c_maps.toml"), """
+            [ze_grouped]
+            GroupSettings = ["Dup"]
+            """);
+
+        var result = _service.ParseConfigs(_tempDir);
+
+        Assert.NotNull(result);
+        // Before: the map merged the first definition (4), the group object kept the last.
+        Assert.Equal(6, result!.MapConfigsNameMapping["ze_grouped"].First().MapConfig.MaxExtends);
+        Assert.Contains(_service.Warnings, w => w.Contains("Groups.Dup") && w.Contains("b_groups.toml"));
+    }
+
+    [Fact]
+    public void ParseConfigs_DuplicateDefault_LastFileWins()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "a.toml"), "[MapChooserSharpSettings.Default]\nMaxExtends = 3\n");
+        File.WriteAllText(Path.Combine(_tempDir, "b.toml"), "[MapChooserSharpSettings.Default]\nMaxExtends = 9\n");
+        File.WriteAllText(Path.Combine(_tempDir, "c.toml"), "[ze_plain]\nMapTime = 20\n");
+
+        var result = _service.ParseConfigs(_tempDir);
+
+        Assert.NotNull(result);
+        Assert.Equal(9, result!.MapConfigsNameMapping["ze_plain"].First().MapConfig.MaxExtends);
+        Assert.Contains(_service.Warnings, w => w.Contains("MapChooserSharpSettings.Default"));
+    }
+
+    [Fact]
+    public void ParseConfigs_SubSectionOnlyFile_CountsAsADefinition()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "a.toml"), "[ze_split]\nMaxExtends = 5\n");
+        File.WriteAllText(Path.Combine(_tempDir, "b.toml"), """
+            [ze_split.DaySettings.Night]
+            TargetDays = ["saturday"]
+            MaxExtends = 1
+            """);
+
+        var result = _service.ParseConfigs(_tempDir);
+
+        Assert.NotNull(result);
+        // b.toml's implicit empty [ze_split] is the last definition (documented pitfall).
+        Assert.NotEqual(5, result!.MapConfigsNameMapping["ze_split"].First().MapConfig.MaxExtends);
+        Assert.Contains(_service.Warnings, w => w.Contains("[ze_split]") && w.Contains("a.toml, b.toml"));
+    }
+
+    [Fact]
+    public void ParseConfigs_UnknownSubTable_StillRejectsTheMap()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "a.toml"), """
+            [ze_bad]
+            MaxExtends = 5
+
+            [ze_bad.unknown]
+            Foo = 1
+            """);
+
+        var result = _service.ParseConfigs(_tempDir);
+
+        Assert.NotNull(result);
+        Assert.False(result!.MapConfigsNameMapping.ContainsKey("ze_bad"));
+        Assert.DoesNotContain(_service.Warnings, w => w.Contains("defined"));
+    }
 }
