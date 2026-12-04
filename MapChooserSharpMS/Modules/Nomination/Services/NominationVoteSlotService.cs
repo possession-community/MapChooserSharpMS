@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using MapChooserSharpMS.Modules.MapCycle.Services.Interfaces;
+using MapChooserSharpMS.Modules.MapVote.Interfaces;
+using MapChooserSharpMS.Modules.MapVote.Models;
 using MapChooserSharpMS.Modules.Nomination.Interfaces;
 using MapChooserSharpMS.Modules.PluginConfig.Interfaces;
 using MapChooserSharpMS.Shared.Nomination;
@@ -32,22 +34,36 @@ internal sealed class NominationVoteSlotService(IServiceProvider provider)
         _nominationManager ??= provider.GetRequiredService<IMcsInternalNominationManager>();
 
     /// <summary>
-    /// Map slots available in the next vote. The Extend placeholder occupies
-    /// one slot while the extend budget remains; the Don't Change placeholder
-    /// of an RTV vote cannot be known ahead of time and is not accounted for.
+    /// Map slots available in the next vote, mirroring the placeholder option
+    /// of BuildNominatedCandidates: an RTV vote always has Don't Change, a
+    /// scheduled vote has Extend while the extend budget remains.
+    /// Once a vote has been initiated (countdown or voting) its kind is known;
+    /// before that the next vote is assumed to be the scheduled one, so a
+    /// later RTV with the extend budget used up still has one slot fewer.
     /// </summary>
     public int GetAvailableMapSlots()
     {
         int maxElements = ConfigProvider.PluginConfig.VoteConfig.MaxMenuElements;
-        return ExtendService.ExtendsLeft > 0 ? maxElements - 1 : maxElements;
+        bool hasPlaceholder = IsRtvVoteInitiated() || ExtendService.ExtendsLeft > 0;
+        return hasPlaceholder ? maxElements - 1 : maxElements;
     }
 
+    private bool IsRtvVoteInitiated()
+        => provider.GetService<IMcsInternalVoteController>()?.MapVoteManager.CurrentVote
+            is MapVoteInformation { IsRtvVote: true };
+
     /// <summary>
-    /// Whether the current nomination count no longer fits into the vote,
-    /// i.e. at least one nomination would be dropped at vote start.
+    /// Whether at least one nomination that could enter the vote would be
+    /// dropped for lack of slots. Nominations below
+    /// MinNominationCountForVote never enter the vote and are not counted.
     /// </summary>
     public bool IsOverflowing()
-        => NominationManager.NominatedMaps.Count > GetAvailableMapSlots();
+        => NominationManager.NominatedMaps.Values.Count(QualifiesForVote) > GetAvailableMapSlots();
+
+    private static bool QualifiesForVote(IMcsNominationData nomination)
+        => nomination.IsForceNominated
+           || nomination.NominationParticipants.Count >=
+           nomination.MapConfig.NominationConfig.MinNominationCountForVote;
 
     /// <summary>
     /// Splits the current nominations, in pick order (see
@@ -65,11 +81,7 @@ internal sealed class NominationVoteSlotService(IServiceProvider provider)
 
         foreach (var nomination in ordered)
         {
-            bool qualifies = nomination.IsForceNominated
-                             || nomination.NominationParticipants.Count >=
-                             nomination.MapConfig.NominationConfig.MinNominationCountForVote;
-
-            if (qualifies && included.Count < slots)
+            if (QualifiesForVote(nomination) && included.Count < slots)
                 included.Add(nomination);
             else
                 excluded.Add(nomination);
