@@ -49,9 +49,10 @@ internal sealed class MapNominationService(
                 throw new InvalidOperationException("Failed to add nomination");
         }
 
-        // A player has at most one community nomination. An admin who also
-        // joined admin nominations stays in those when switching.
-        IMcsNominationData? previousNomination = FindParticipatingNomination(nominator.Slot, includeForced: false);
+        // The nomination being switched away from: the player's community
+        // nomination first. A player whose community nomination was upgraded
+        // to an admin nomination still leaves it (the map stays nominated).
+        IMcsNominationData? previousNomination = FindParticipatingNomination(nominator.Slot, includeForced: true);
 
         if (previousNomination is McsNominationData prevData)
         {
