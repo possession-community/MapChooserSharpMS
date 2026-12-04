@@ -49,15 +49,9 @@ internal sealed class MapNominationService(
                 throw new InvalidOperationException("Failed to add nomination");
         }
 
-        IMcsNominationData? previousNomination = null;
-        foreach (var nominatedMapsValue in nominationManager.NominatedMaps.Values)
-        {
-            if (nominatedMapsValue.NominationParticipants.Contains(nominator.Slot))
-            {
-                previousNomination = nominatedMapsValue;
-                break;
-            }
-        }
+        // A player has at most one community nomination. An admin who also
+        // joined admin nominations stays in those when switching.
+        IMcsNominationData? previousNomination = FindParticipatingNomination(nominator.Slot, includeForced: false);
 
         if (previousNomination is McsNominationData prevData)
         {
@@ -175,17 +169,10 @@ internal sealed class MapNominationService(
 
     private bool TryUnNominateInternal(int slot, IGameClient? client, UnNominateReason reason)
     {
-        McsNominationData? participating = null;
-        foreach (var nomination in nominationManager.NominatedMaps.Values)
-        {
-            if (nomination.NominationParticipants.Contains(slot))
-            {
-                participating = nomination as McsNominationData;
-                break;
-            }
-        }
-
-        if (participating == null)
+        // The player's own community nomination first. A player-admin can
+        // also be a participant of admin nominations (!nominate_addmap); those
+        // are only left once no community nomination remains.
+        if (FindParticipatingNomination(slot, includeForced: true) is not McsNominationData participating)
             return false;
 
         participating.Participants.Remove(slot);
@@ -199,6 +186,35 @@ internal sealed class MapNominationService(
             TryRemoveNomination(participating.MapConfig);
 
         return true;
+    }
+
+    /// <summary>
+    /// The nomination the player takes part in, preferring the community
+    /// (non-admin) one. With <paramref name="includeForced"/> an admin
+    /// nomination is returned when there is no community one (by map name
+    /// when there are several, so the result never depends on the
+    /// dictionary's enumeration order).
+    /// </summary>
+    private IMcsNominationData? FindParticipatingNomination(int slot, bool includeForced)
+    {
+        IMcsNominationData? forced = null;
+        foreach (var nomination in nominationManager.NominatedMaps.Values)
+        {
+            if (!nomination.NominationParticipants.Contains(slot))
+                continue;
+
+            if (!nomination.IsForceNominated)
+                return nomination;
+
+            if (includeForced
+                && (forced is null
+                    || string.Compare(nomination.MapConfig.MapName, forced.MapConfig.MapName, StringComparison.OrdinalIgnoreCase) < 0))
+            {
+                forced = nomination;
+            }
+        }
+
+        return forced;
     }
 
     public bool ClearNominations()
