@@ -82,6 +82,17 @@ The vote menu (rendered via the Wuling world-HUD menu) is split into two pages:
 
 Players flip pages with the menu's Next/Back keys (9/8 by default). `!revote` reopens the menu.
 
+## Vote Result
+
+When the vote ends, the winner is decided from each option's share of the votes:
+
+1. If any option reaches `mcs_vote_winner_pickup_threshold` (default 0.7), the option with the most votes wins.
+2. Otherwise, if two or more options reach `mcs_vote_runoff_map_pickup_threshold` (default 0.3), a runoff vote is held between them. With fewer than two, the option with the most votes wins.
+3. A runoff vote never leads to another runoff: if no option reaches the winner threshold, the option with the most votes wins.
+4. If nobody voted, a map candidate is picked at random (*Extend* / *Don't Change* excluded).
+
+**Ties**: when several options share the most votes, one of them is picked at random. *Extend* / *Don't Change* are treated like any map and get no priority in a tie.
+
 ## Map Config Execution (cfg files)
 
 On every map start, MCS executes `.cfg` files from `csgo/cfg/mcsms/maps/` and `csgo/cfg/mcsms/groups/` via the `exec` command. See [Plugin Config](../configuration/PLUGIN_CONFIG.md#map-config-execution-cfg-files) for details on matching modes and directory layout.
