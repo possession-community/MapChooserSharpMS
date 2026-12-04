@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using MapChooserSharpMS.Modules.MapVote.Interfaces;
@@ -65,18 +66,44 @@ internal sealed class MapVoteInformation : IInternalMapVoteInformation
 
     public int TotalVoteCount => _votesBySlot.Count;
 
+    /// <summary>
+    /// Picks between options tied for the most votes. Replaceable for tests.
+    /// </summary>
+    internal Random TieBreakRandom { get; init; } = Random.Shared;
+
+    /// <summary>
+    /// The option with the most votes, or null when nobody voted. When several
+    /// options (Extend / Don't Change included) are tied for the most votes,
+    /// one of them is picked at random, so call this once per decision and
+    /// reuse the result.
+    /// </summary>
     public MapVoteOption? GetTopVotedOption()
     {
         if (TotalVoteCount == 0)
             return null;
 
-        MapVoteOption? top = null;
+        var tied = new List<MapVoteOption>();
+        int topCount = 0;
         foreach (var option in _options.OfType<MapVoteOption>())
         {
-            if (option.VoteCount > 0 && (top is null || option.VoteCount > top.VoteCount))
-                top = option;
+            if (option.VoteCount <= 0 || option.VoteCount < topCount)
+                continue;
+
+            if (option.VoteCount > topCount)
+            {
+                topCount = option.VoteCount;
+                tied.Clear();
+            }
+
+            tied.Add(option);
         }
-        return top;
+
+        return tied.Count switch
+        {
+            0 => null,
+            1 => tied[0],
+            _ => tied[TieBreakRandom.Next(tied.Count)],
+        };
     }
 
     public List<MapVoteOption> GetOptionsAboveThreshold(float threshold)

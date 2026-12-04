@@ -240,13 +240,16 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
 
         var winners = session.GetOptionsAboveThreshold(winnerThreshold);
 
+        // Picked once: options tied for the most votes are decided at random,
+        // so a second call could name a different one.
+        var top = session.GetTopVotedOption();
+
         if (winners.Count == 0 && !isRunoff)
         {
             var runoffCandidates = session.GetOptionsAboveThreshold(runoffThreshold);
 
             if (runoffCandidates.Count < 2)
             {
-                var top = session.GetTopVotedOption();
                 if (top is not null && !runoffCandidates.Contains(top))
                     runoffCandidates.Insert(0, top);
             }
@@ -260,24 +263,18 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
             }
         }
 
-        MapVoteOption? winner;
-        if (winners.Count > 0)
+        // When some options pass the winner threshold, the top voted option is
+        // always one of them (it has at least as many votes as any of them).
+        MapVoteOption? winner = top;
+        if (winner is null && session.TotalVoteCount == 0)
         {
-            winner = winners[0];
-        }
-        else
-        {
-            winner = session.GetTopVotedOption();
-            if (winner is null && session.TotalVoteCount == 0)
-            {
-                var nonPlaceholders = session.VoteOptions
-                    .OfType<MapVoteOption>()
-                    .Where(o => o.MapConfig is not null)
-                    .ToList();
+            var nonPlaceholders = session.VoteOptions
+                .OfType<MapVoteOption>()
+                .Where(o => o.MapConfig is not null)
+                .ToList();
 
-                if (nonPlaceholders.Count > 0)
-                    winner = nonPlaceholders[Random.Shared.Next(nonPlaceholders.Count)];
-            }
+            if (nonPlaceholders.Count > 0)
+                winner = nonPlaceholders[Random.Shared.Next(nonPlaceholders.Count)];
         }
 
         HandleWinner(session, winner);
