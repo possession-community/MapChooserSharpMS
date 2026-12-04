@@ -161,7 +161,12 @@ internal sealed class McsNominationController(IServiceProvider serviceProvider, 
 
     public void OnClientDisconnecting(IGameClient client, NetworkDisconnectionReason reason)
     {
-        NominationService.TryUnNominate(client, UnNominateReason.PlayerDisconnect);
+        // A player-admin can take part in their community nomination and in
+        // admin nominations at once; leave all of them so the slot does not
+        // carry over to the next player who gets it. Each call leaves one.
+        while (NominationService.TryUnNominate(client, UnNominateReason.PlayerDisconnect))
+        {
+        }
     }
 
     public void NotifyNominationFailure(IGameClient? player, IMapConfig mapConfig, IReadOnlyList<NominationCheckResult> check)
