@@ -321,6 +321,12 @@ DaySettingsを含めた全体の設定優先度は以下の通りです。
 ForceOverride有効時: ForceOverride(priorityで順位決定) > OverrideMap > Map > OverrideGroup > Group > Default
 ```
 
+### DaySettingsが判定されるタイミング
+
+DaySettingsは、設定値を使う時点の曜日・時刻で判定されます。ノミネート (マップ名の指定とメニューの両方)、投票候補のランダム選出、マップ開始時の設定 (延長回数、クールダウンなど) は、それぞれの時点で条件に合う設定を使います。
+
+ただし、ノミネートはノミネートした時点の設定を投票まで持ち続けます。ノミネートしてから投票までの間にDaySettingsの時間帯が切り替わると、投票候補に入るかの判定 (`MinNominationCountForVote`) にはノミネート時の値が使われます。
+
 ### DaySettingsのプロパティ
 
 DaySettingsセクションでは、以下のオーバーライド制御用プロパティに加えて、`Cooldown`や`MinPlayers`等の既存のマップ/グループ設定プロパティを指定できます。指定されたプロパティが、条件にマッチした際にベースの設定値を上書きします。

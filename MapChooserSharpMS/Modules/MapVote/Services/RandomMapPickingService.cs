@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MapChooserSharpMS.Modules.MapConfig;
 using MapChooserSharpMS.Modules.Nomination.Services;
 using MapChooserSharpMS.Modules.PluginConfig.Interfaces;
 using MapChooserSharpMS.Shared.MapConfig;
@@ -27,9 +28,9 @@ internal sealed class RandomMapPickingService(
         if (amount == -1)
             amount = pluginConfigProvider.PluginConfig.VoteConfig.MaxMenuElements;
 
-        var allMaps = mapConfigProvider.GetMapConfigs()
+        var allMaps = mapConfigProvider.GetResolvedMapConfigs()
             .Where(kv => excludeMapNames is null || !excludeMapNames.Contains(kv.Key))
-            .Select(kv => kv.Value.First().MapConfig)
+            .Select(kv => kv.Value)
             .ToList();
 
         var snapshot = nominationValidateService.CreatePickupSnapshot();
