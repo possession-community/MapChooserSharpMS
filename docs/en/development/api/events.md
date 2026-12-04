@@ -209,8 +209,8 @@ Install via `IMcsRtvController.InstallEventListener`.
 | Interface | Inherits | Properties |
 |---|---|---|
 | `IMapVoteStartParams` | `IEventBaseParams` | `MapsToVote` (`IReadOnlyList<IMapConfig>`), `VoteParticipants` (`IReadOnlyList<PlayerSlot>`) |
-| `IAdminNominatedMapPickParams` | `IEventBaseParams` | `SelectedMaps` (`IReadOnlyList<IMapConfig>`) |
-| `INominatedMapPickParams` | `IEventBaseParams` | `SelectedMaps` (`IReadOnlyList<IMapConfig>`) |
+| `IAdminNominatedMapPickParams` | `IEventBaseParams` | `SelectedMaps` (`IReadOnlyList<IMapConfig>`, in nomination order) |
+| `INominatedMapPickParams` | `IEventBaseParams` | `SelectedMaps` (`IReadOnlyList<IMapConfig>`, by participant count descending; ties in nomination order) |
 | `IMapVoteRandomMapPickParams` | `IEventBaseParams` | `MinimumMapCounts` (`int`), `MapConfigs` (`IReadOnlyDictionary<string, IMapConfig>`) |
 | `IMapVoteFinishedEventParams` | `IEventBaseParams` | `VoteInformation` (`IMapVoteInformation`), `IsRtvVote` (`bool`), `NominatedMaps` (`IReadOnlyDictionary<string, IMcsNominationData>`) |
 | `IMapVoteCancelledParams` | `IEventBaseParams` | `CancelledBy` (`IGameClient?` -- non-null only when cancelled via external `CancelVote(client)`; all internal cancellations pass `null`), `NominatedMaps` (`IReadOnlyDictionary<string, IMcsNominationData>`) |

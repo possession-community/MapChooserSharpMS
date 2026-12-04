@@ -12,6 +12,7 @@ using MapChooserSharpMS.Modules.MapVote.Handlers;
 using MapChooserSharpMS.Modules.MapVote.Interfaces;
 using MapChooserSharpMS.Modules.MapVote.Managers;
 using MapChooserSharpMS.Modules.MapVote.Models;
+using MapChooserSharpMS.Modules.Nomination.Services;
 using MapChooserSharpMS.Modules.PluginConfig.Interfaces;
 using MapChooserSharpMS.Shared.Events.MapVote;
 using MapChooserSharpMS.Shared.MapConfig;
@@ -380,8 +381,9 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
     /// <summary>
     /// Phase 1 (game thread): placeholder option + admin/community nomination
     /// candidates. Synchronous, unchanged from the pre-deferred implementation.
-    /// NominationVoteSlotService mirrors this pick order/capacity for !nomlist
-    /// and the overflow notification — keep both in sync.
+    /// The pick order comes from NominationPickOrder, which
+    /// NominationVoteSlotService also uses for !nomlist and the overflow
+    /// notification; it mirrors the capacity here — keep both in sync.
     /// </summary>
     private (List<IMapVoteOption> Candidates, HashSet<string> UsedMapNames, int SlotsForMaps) BuildNominatedCandidates(
         bool isRtvVote, int maxElements)
@@ -398,10 +400,9 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
 
         int slotsForMaps = maxElements - 1;
 
-        // Admin-nominated maps first
+        // Admin-nominated maps first (pick order: NominationPickOrder)
         var nominations = _nominationManager.NominatedMaps;
-        var forceNominated = nominations.Values
-            .Where(n => n.IsForceNominated)
+        var forceNominated = NominationPickOrder.AdminNominations(nominations.Values)
             .Select(n => n.MapConfig)
             .ToList();
 
@@ -418,10 +419,8 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
                 adminOverride.HasValue ? adminOverride.Value : forceNominated);
         }
 
-        // Community nominations sorted by participant count
-        var communityNominated = nominations.Values
-            .Where(n => !n.IsForceNominated)
-            .OrderByDescending(n => n.NominationParticipants.Count)
+        // Community nominations by participant count, ties by creation order
+        var communityNominated = NominationPickOrder.CommunityNominations(nominations.Values)
             .Select(n => n.MapConfig)
             .ToList();
 

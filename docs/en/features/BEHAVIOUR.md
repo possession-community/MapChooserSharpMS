@@ -53,9 +53,9 @@ When a map vote starts, the candidate list is filled in the following order, up 
 1. **Special option (slot 0)**
    - RTV vote: the *Don't Change* option
    - Scheduled (time/round limit) vote: the *Extend* option — only shown while the map's vote-extend budget remains (`MaxExtends` not exhausted; `MaxExtends = 0` hides it entirely)
-2. **Admin nominations** (force-nominated via `!nominate_addmap` / `!nominate_addwsmap`)
+2. **Admin nominations** (force-nominated via `!nominate_addmap` / `!nominate_addwsmap`), in the order they were nominated
    - The `OnAdminNominatedMapPick` event fires first; a listener may replace this list entirely
-3. **Community nominations**, sorted by participant count (descending)
+3. **Community nominations**, sorted by participant count (descending); maps with the same count keep the order they were first nominated in
    - The `OnNominatedMapPick` event fires first; a listener may replace this list entirely
    - Without an override, nominations whose participant count is below the map's `MinNominationCountForVote` are excluded (and recorded in the audit as `not_picked`)
 4. **Random picks** to fill the remaining slots
@@ -67,11 +67,12 @@ When a map vote starts, the candidate list is filled in the following order, up 
 
 Notes:
 
-- Override events always receive the **unfiltered** list (e.g. `OnNominatedMapPick` sees all community nominations before the `MinNominationCountForVote` filter). An override replaces the default filtering entirely — the returned list is used as-is with no further checks.
+- The nomination order is fixed when a map is first nominated; more participants joining later does not move it. If every participant leaves and the nomination disappears, a later nomination of the same map starts over at the end.
+- Override events always receive the **unfiltered** list, sorted in the order above (e.g. `OnNominatedMapPick` sees all community nominations before the `MinNominationCountForVote` filter). An override replaces the default filtering entirely — the returned list is used as-is with no further checks.
 - All pick events fire synchronously on the game thread. Only the eligibility filter of the built-in random pick runs on a worker thread.
 - Nominations that do not make it into the final candidate list are recorded in the audit as `not_picked` (see [Audit System](AUDIT.md)).
 - `!nomlist` mirrors this pick order and shows a separator line above the entries that would not make it into the vote (over capacity or below `MinNominationCountForVote`). Pick-override events cannot be predicted and are not reflected.
-- Whenever a nomination succeeds while the nomination count exceeds the available map slots (`MaxMenuElements`, minus one for the *Extend* option while the extend budget remains), every current nominator is notified in chat that maps are picked by nomination count and that `!unnom` cancels their nomination.
+- Whenever a nomination succeeds while the nomination count exceeds the available map slots (`MaxMenuElements`, minus one for the *Extend* option while the extend budget remains), every current nominator is notified in chat that maps are picked by nomination count (ties: earliest nomination first) and that `!unnom` cancels their nomination.
 
 ## Vote Menu Layout
 
