@@ -806,13 +806,15 @@ internal sealed class MapConfigParsingService : IMapConfigParsingService
 
     /// <summary>
     /// When the same map, group or Default section is defined more than once
-    /// (usually in different files), keeps only the last definition in load
-    /// order and warns. Without this, parts of the parser kept the first
-    /// definition and others the last, mixing settings from both.
-    /// Sub-sections (<c>extra</c>, <c>DaySettings</c>) are not affected: they
-    /// are still collected from every file. A file that only defines a
-    /// sub-section (e.g. <c>[ze_x.DaySettings.Night]</c>) still creates an
-    /// empty <c>[ze_x]</c> table, which counts as a definition.
+    /// (usually in different files), keeps only one definition and warns:
+    /// the last one in load order that has keys of its own. Without this,
+    /// parts of the parser kept the first definition and others the last,
+    /// mixing settings from both.
+    /// A file that only holds a sub-section (e.g. <c>[ze_x.DaySettings.Night]</c>)
+    /// still yields an implicit, key-less <c>[ze_x]</c> table; such tables
+    /// never replace a definition with keys, so DaySettings / extra can live
+    /// in their own file. Sub-sections themselves are collected from every
+    /// file as before.
     /// </summary>
     private List<(string FullKey, TomlSectionType Type, TomlDocumentNode Node)> DeduplicateTopLevelSections(
         List<(string FullKey, TomlSectionType Type, TomlDocumentNode Node)> allSections,
@@ -850,25 +852,50 @@ internal sealed class MapConfigParsingService : IMapConfigParsingService
             if (indexes.Count < 2)
                 continue;
 
+            var withKeys = indexes.Where(i => HasOwnKeys(allSections[i].Node)).ToList();
+            int kept = withKeys.Count > 0 ? withKeys[^1] : indexes[^1];
+
+            foreach (int i in indexes)
+            {
+                if (i != kept)
+                    dropped.Add(i);
+            }
+
+            if (withKeys.Count < 2)
+                continue;
+
             string label = type switch
             {
                 TomlSectionType.Default => "[MapChooserSharpSettings.Default]",
                 TomlSectionType.GroupSetting => $"Group [MapChooserSharpSettings.Groups.{name}]",
                 _ => $"Map [{name}]",
             };
-            var sources = indexes.Select(i => sectionSources[i]).ToList();
+            var sources = withKeys.Select(i => sectionSources[i]).ToList();
 
-            Warnings.Add($"{label} is defined {indexes.Count} times ({string.Join(", ", sources)}); " +
+            Warnings.Add($"{label} is defined {withKeys.Count} times ({string.Join(", ", sources)}); " +
                          $"only the last one ({sources[^1]}) is used");
-
-            for (int k = 0; k < indexes.Count - 1; k++)
-                dropped.Add(indexes[k]);
         }
 
         if (dropped.Count == 0)
             return allSections;
 
         return allSections.Where((_, i) => !dropped.Contains(i)).ToList();
+    }
+
+    // Same leaf test as CollectSections: a key with a value (not a sub-table).
+    private static bool HasOwnKeys(TomlDocumentNode node)
+    {
+        foreach (var kv in node.GetNodeEnumerator())
+        {
+            bool isLeafValue;
+            try { isLeafValue = kv.Value.HasValueOnly; }
+            catch { isLeafValue = false; }
+
+            if (isLeafValue)
+                return true;
+        }
+
+        return false;
     }
 
     private static bool IsGroupTable(string fullKey)

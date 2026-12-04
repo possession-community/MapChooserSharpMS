@@ -222,10 +222,12 @@ public class FileLoadingTests : IDisposable
     }
 
     [Fact]
-    public void ParseConfigs_SubSectionOnlyFile_CountsAsADefinition()
+    public void ParseConfigs_SubSectionOnlyFile_DoesNotReplaceTheDefinition()
     {
-        File.WriteAllText(Path.Combine(_tempDir, "a.toml"), "[ze_split]\nMaxExtends = 5\n");
-        File.WriteAllText(Path.Combine(_tempDir, "b.toml"), """
+        // ze_split_days.toml sorts after ze_split.toml ('.' < '_') and holds
+        // only a DaySettings sub-section, i.e. an implicit, key-less [ze_split].
+        File.WriteAllText(Path.Combine(_tempDir, "ze_split.toml"), "[ze_split]\nMaxExtends = 5\n");
+        File.WriteAllText(Path.Combine(_tempDir, "ze_split_days.toml"), """
             [ze_split.DaySettings.Night]
             TargetDays = ["saturday"]
             MaxExtends = 1
@@ -234,9 +236,35 @@ public class FileLoadingTests : IDisposable
         var result = _service.ParseConfigs(_tempDir);
 
         Assert.NotNull(result);
-        // b.toml's implicit empty [ze_split] is the last definition (documented pitfall).
-        Assert.NotEqual(5, result!.MapConfigsNameMapping["ze_split"].First().MapConfig.MaxExtends);
-        Assert.Contains(_service.Warnings, w => w.Contains("[ze_split]") && w.Contains("a.toml, b.toml"));
+        var overrides = result!.MapConfigsNameMapping["ze_split"];
+        Assert.Equal(5, overrides.First().MapConfig.MaxExtends);
+        Assert.Equal(2, overrides.Count);
+        Assert.Equal(1, overrides.Last().MapConfig.MaxExtends);
+        Assert.DoesNotContain(_service.Warnings, w => w.Contains("[ze_split]"));
+    }
+
+    [Fact]
+    public void ParseConfigs_GroupDaySettingsInOwnFile_DoesNotReplaceTheGroup()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "a_groups.toml"), """
+            [MapChooserSharpSettings.Groups.Split]
+            MaxExtends = 4
+            """);
+        File.WriteAllText(Path.Combine(_tempDir, "b_group_days.toml"), """
+            [MapChooserSharpSettings.Groups.Split.DaySettings.Weekend]
+            TargetDays = ["sunday"]
+            MaxExtends = 8
+            """);
+        File.WriteAllText(Path.Combine(_tempDir, "c_maps.toml"), """
+            [ze_in_split]
+            GroupSettings = ["Split"]
+            """);
+
+        var result = _service.ParseConfigs(_tempDir);
+
+        Assert.NotNull(result);
+        Assert.Equal(4, result!.MapConfigsNameMapping["ze_in_split"].First().MapConfig.MaxExtends);
+        Assert.DoesNotContain(_service.Warnings, w => w.Contains("Groups.Split"));
     }
 
     [Fact]

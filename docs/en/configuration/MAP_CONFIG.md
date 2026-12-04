@@ -43,7 +43,7 @@ Also, at least one TOML file must be placed directly under the `config/` folder.
 
 Files are loaded in order of their path relative to the config folder (ordinal, e.g. `de_maps/de_dust2.toml` → `default.toml` → `surf_maps/...`), regardless of the OS or file system.
 
-Define each map, group and `[MapChooserSharpSettings.Default]` in one file only. If the same section appears in more than one file, only the last one in load order is used (its keys are not merged with the others) and a warning naming the files is logged. `extra` and `DaySettings` sub-sections are still read from every file, but keep them in the same file as their parent section: a file that contains only `[ze_x.DaySettings.Night]` also defines an empty `[ze_x]`, which then replaces the real one if that file is loaded later.
+Define each map, group and `[MapChooserSharpSettings.Default]` in one file only. If the same section appears in more than one file, only the last one in load order is used (its keys are not merged with the others) and a warning naming the files is logged. `extra` and `DaySettings` sub-sections are read from every file, so they may live in a separate file (e.g. `ze_x_days.toml` with only `[ze_x.DaySettings.Night]`). Such a file does not count as a second definition of `[ze_x]`.
 
 ## Configuration Priority and Groups
 
