@@ -386,6 +386,16 @@ internal sealed class McsAuditController
     {
         var data = @params.NominationData;
         ulong? steamId = @params.Client?.SteamId;
+
+        // Switching maps does not fire OnUnNominate; close the player's
+        // community nomination of the previous map here instead.
+        if (steamId is not null)
+        {
+            var switched = _nominationCollector?.OnNominatorSwitched(steamId.Value, data.MapConfig.MapName);
+            if (switched is { Count: > 0 })
+                _persistence.InsertNominationsFireAndForget(switched);
+        }
+
         _nominationCollector?.OnNomination(data.MapConfig, steamId, "user", DateTime.UtcNow);
         return McsCancellableEvent.Continue;
     }
@@ -401,8 +411,11 @@ internal sealed class McsAuditController
 
     public void OnNominationRemoved(INominationRemovedParams @params)
     {
+        // Not enforced = the last participant left (unnominate, switch or
+        // disconnect) and the nomination disappeared on its own.
+        string result = @params.EnforcedByAdmin ? "cancelled_by_admin" : "cancelled_by_self";
         var records = _nominationCollector?.OnNominationCancelled(
-            @params.NominationData.MapConfig.MapName, "cancelled_by_admin", null);
+            @params.NominationData.MapConfig.MapName, result, null);
         if (records is { Count: > 0 })
             _persistence.InsertNominationsFireAndForget(records);
     }
