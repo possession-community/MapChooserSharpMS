@@ -423,8 +423,11 @@ internal sealed class McsAuditController
     public void OnUnNominate(IUnNominateParams @params)
     {
         ulong? steamId = @params.Client?.SteamId;
+        // Only the player's own (user) nomination ends here. Leaving an admin
+        // nomination (e.g. a player-admin disconnecting) does not cancel it:
+        // the map stays nominated and its admin record runs to the vote.
         var records = _nominationCollector?.OnNominationCancelled(
-            @params.NominationData.MapConfig.MapName, "cancelled_by_self", steamId);
+            @params.NominationData.MapConfig.MapName, "cancelled_by_self", steamId, nominationType: "user");
         if (records is { Count: > 0 })
             _persistence.InsertNominationsFireAndForget(records);
     }

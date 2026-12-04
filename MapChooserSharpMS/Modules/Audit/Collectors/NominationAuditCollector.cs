@@ -29,10 +29,12 @@ internal sealed class NominationAuditCollector
             at));
     }
 
-    internal List<AuditNomination> OnNominationCancelled(string mapName, string result, ulong? steamId)
+    internal List<AuditNomination> OnNominationCancelled(string mapName, string result, ulong? steamId,
+        string? nominationType = null)
     {
         var matching = _pending.Where(p => p.MapName == mapName
-            && (steamId == null || p.NominatorSteamId == steamId)).ToList();
+            && (steamId == null || p.NominatorSteamId == steamId)
+            && (nominationType == null || p.NominationType == nominationType)).ToList();
 
         var records = new List<AuditNomination>();
         foreach (var p in matching)

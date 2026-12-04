@@ -30,6 +30,21 @@ public class NominationAuditCollectorTests
     }
 
     [Fact]
+    public void Cancel_WithUserType_LeavesTheAdminRecord()
+    {
+        // A player-admin both nominated de_a as a player and force-added it.
+        var collector = new NominationAuditCollector("srv");
+        collector.OnNomination(Map("de_a"), 100UL, "user", DateTime.UtcNow);
+        collector.OnNomination(Map("de_a"), 100UL, "admin", DateTime.UtcNow);
+
+        var closed = collector.OnNominationCancelled("de_a", "cancelled_by_self", 100UL, nominationType: "user");
+
+        Assert.Equal(["user"], closed.Select(r => r.NominationType));
+        var remaining = collector.OnNominationCancelled("de_a", "cancelled_by_admin", null);
+        Assert.Equal(["admin"], remaining.Select(r => r.NominationType));
+    }
+
+    [Fact]
     public void Switch_LeavesAdminNominationsAndTheNewMapAlone()
     {
         var collector = new NominationAuditCollector("srv");
