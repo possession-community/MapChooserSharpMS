@@ -87,11 +87,14 @@ internal sealed class EventManager(IServiceProvider serviceProvider, bool hotRel
     /// <summary>
     /// Sorts listeners by priority (descending: higher priority first)
     /// </summary>
-    private static void SortListeners(List<IEventListenerBase> list)
+    internal static void SortListeners(List<IEventListenerBase> list)
     {
-        // Sort by priority (descending: higher priority first)
-        // List.Sort is stable, so same priority maintains insertion order
-        list.Sort((a, b) => b.ListenerPriority.CompareTo(a.ListenerPriority));
+        // Sort by priority (descending: higher priority first).
+        // List.Sort is NOT stable; OrderByDescending is, so listeners with the
+        // same priority keep their registration order.
+        var sorted = list.OrderByDescending(l => l.ListenerPriority).ToList();
+        list.Clear();
+        list.AddRange(sorted);
     }
 
     /// <summary>
