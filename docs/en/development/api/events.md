@@ -15,7 +15,7 @@ All event listeners implement `IEventListenerBase`, which requires a `ListenerPr
 public int ListenerPriority { get; }
 ```
 
-Higher values execute first. When two listeners have the same priority, execution order is not guaranteed.
+Higher values execute first. Listeners with the same priority run in the order they were registered.
 
 ### Cancellable Events
 

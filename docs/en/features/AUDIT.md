@@ -62,7 +62,7 @@ Recorded for each nomination at the end of a map.
 | `voted_lost` | Nomination was included in the vote but lost |
 | `not_picked` | Nomination was not selected as a vote candidate (filtered by slot limit or threshold) |
 | `cancelled_by_admin` | Nomination was removed by an admin (`!nominate_removemap`) |
-| `cancelled_by_self` | Player cancelled their own nomination (`!unnominate`) |
+| `cancelled_by_self` | Player cancelled their own nomination (`!unnominate`, disconnect, or switching to another map), including when the last participant left and the nomination itself disappeared |
 
 ### mcs_audit_vote
 

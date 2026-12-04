@@ -29,10 +29,12 @@ internal sealed class NominationAuditCollector
             at));
     }
 
-    internal List<AuditNomination> OnNominationCancelled(string mapName, string result, ulong? steamId)
+    internal List<AuditNomination> OnNominationCancelled(string mapName, string result, ulong? steamId,
+        string? nominationType = null)
     {
         var matching = _pending.Where(p => p.MapName == mapName
-            && (steamId == null || p.NominatorSteamId == steamId)).ToList();
+            && (steamId == null || p.NominatorSteamId == steamId)
+            && (nominationType == null || p.NominationType == nominationType)).ToList();
 
         var records = new List<AuditNomination>();
         foreach (var p in matching)
@@ -41,6 +43,28 @@ internal sealed class NominationAuditCollector
             records.Add(new AuditNomination(
                 p.NominatedAt, p.MapName, p.WorkshopId, p.NominatorSteamId,
                 p.NominationType, result, p.GroupName, _serverId));
+        }
+        return records;
+    }
+
+    /// <summary>
+    /// A player nominated <paramref name="newMapName"/> while their community
+    /// nomination of another map was pending: that one ends as
+    /// cancelled_by_self. Admin / console nominations are not touched.
+    /// </summary>
+    internal List<AuditNomination> OnNominatorSwitched(ulong steamId, string newMapName)
+    {
+        var matching = _pending.Where(p => p.NominatorSteamId == steamId
+            && p.NominationType == "user"
+            && !string.Equals(p.MapName, newMapName, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var records = new List<AuditNomination>();
+        foreach (var p in matching)
+        {
+            _pending.Remove(p);
+            records.Add(new AuditNomination(
+                p.NominatedAt, p.MapName, p.WorkshopId, p.NominatorSteamId,
+                p.NominationType, "cancelled_by_self", p.GroupName, _serverId));
         }
         return records;
     }
