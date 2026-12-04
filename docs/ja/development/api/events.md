@@ -387,7 +387,7 @@ public void OnMapCooldownApply(IMapCooldownApplyEventParams p)
 
 | プロパティ | 型 | 説明 |
 |---|---|---|
-| `SelectedMaps` | `IReadOnlyList<IMapConfig>` | MCS が選出した管理者ノミネーションマップ |
+| `SelectedMaps` | `IReadOnlyList<IMapConfig>` | MCS が選出した管理者ノミネーションマップ (ノミネートされた順) |
 
 ### OnNominatedMapPick (オーバーライドイベント)
 
@@ -398,7 +398,7 @@ public void OnMapCooldownApply(IMapCooldownApplyEventParams p)
 
 | プロパティ | 型 | 説明 |
 |---|---|---|
-| `SelectedMaps` | `IReadOnlyList<IMapConfig>` | MCS が選出したコミュニティノミネーションマップ |
+| `SelectedMaps` | `IReadOnlyList<IMapConfig>` | MCS が選出したコミュニティノミネーションマップ (参加者数の降順。同数ならノミネートされた順) |
 
 ### OnRandomMapPick (オーバーライドイベント)
 

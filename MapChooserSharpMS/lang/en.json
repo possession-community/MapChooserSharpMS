@@ -95,7 +95,7 @@
     "Nomination.Broadcast.Admin.Nominated": "Admin {0} inserted {lime}{1}{default} into nomination",
     "Nomination.Broadcast.Admin.ChangedToAdminNomination": "Admin {0} changed {lime}{1}{default} to admin nomination",
     "Nomination.Broadcast.Admin.RemovedNomination": "Admin {0} removed {lime}{1}{default} from nomination",
-    "Nomination.Broadcast.VoteSlotOverflow.PickRule": "There are more nominations than vote slots! Maps are picked by nomination count ({lime}!nomlist{default} order = pick order)",
+    "Nomination.Broadcast.VoteSlotOverflow.PickRule": "There are more nominations than vote slots! Maps are picked by nomination count, ties going to the earliest nomination ({lime}!nomlist{default} order = pick order)",
     "Nomination.Broadcast.VoteSlotOverflow.HowToCancel": "To cancel your nomination, run {lime}!unnom{default}",
     "Nomination.Command.Notification.NotMapsFound": "No map(s) found matching {lime}{0}{default}",
     "Nomination.Command.Notification.MultipleResult": "{lime}{0}{default} maps found matching {lime}{1}{default}",
