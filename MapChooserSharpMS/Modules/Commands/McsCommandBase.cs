@@ -72,15 +72,19 @@ internal abstract class McsCommandBase(IServiceProvider provider) : TnmsAbstract
         PrintMessageToServerOrPlayerChat(client,
             LocalizeWithPluginPrefix(client, "General.Notification.MultipleMapsFound", result.Maps.Count, query));
 
+        // Search results come in config load order; list them by name like
+        // the other map menus.
+        var maps = result.Maps.OrderBy(m => m.MapName, StringComparer.OrdinalIgnoreCase).ToList();
+
         if (client is null)
         {
             PrintMessageToServerOrPlayerChat(null,
-                string.Join(", ", result.Maps.Select(m => m.MapName)));
+                string.Join(", ", maps.Select(m => m.MapName)));
             return;
         }
 
         ServiceProvider.GetRequiredService<McsMapSelectMenuService>()
-            .ShowMapSelectMenu(client, LocalizeString(client, "General.Menu.SelectMap.Title"), result.Maps,
+            .ShowMapSelectMenu(client, LocalizeString(client, "General.Menu.SelectMap.Title"), maps,
                 (c, map) => onResolved(c, map));
     }
 }
