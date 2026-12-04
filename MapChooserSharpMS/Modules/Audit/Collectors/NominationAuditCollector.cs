@@ -45,6 +45,28 @@ internal sealed class NominationAuditCollector
         return records;
     }
 
+    /// <summary>
+    /// A player nominated <paramref name="newMapName"/> while their community
+    /// nomination of another map was pending: that one ends as
+    /// cancelled_by_self. Admin / console nominations are not touched.
+    /// </summary>
+    internal List<AuditNomination> OnNominatorSwitched(ulong steamId, string newMapName)
+    {
+        var matching = _pending.Where(p => p.NominatorSteamId == steamId
+            && p.NominationType == "user"
+            && !string.Equals(p.MapName, newMapName, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var records = new List<AuditNomination>();
+        foreach (var p in matching)
+        {
+            _pending.Remove(p);
+            records.Add(new AuditNomination(
+                p.NominatedAt, p.MapName, p.WorkshopId, p.NominatorSteamId,
+                p.NominationType, "cancelled_by_self", p.GroupName, _serverId));
+        }
+        return records;
+    }
+
     internal List<AuditNomination> OnVoteStarted(IReadOnlyCollection<IMapVoteOption> voteCandidates)
     {
         var candidateNames = new HashSet<string>(
