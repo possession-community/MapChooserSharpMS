@@ -50,21 +50,14 @@ internal sealed class NominationVoteSlotService(IServiceProvider provider)
         => NominationManager.NominatedMaps.Count > GetAvailableMapSlots();
 
     /// <summary>
-    /// Splits the current nominations, in pick order (admin nominations
-    /// first, then community nominations by participant count), into the
-    /// entries that would enter the vote right now and the ones that would
-    /// not (over capacity or below MinNominationCountForVote).
+    /// Splits the current nominations, in pick order (see
+    /// <see cref="NominationPickOrder"/>), into the entries that would enter
+    /// the vote right now and the ones that would not (over capacity or below
+    /// MinNominationCountForVote).
     /// </summary>
     public (List<IMcsNominationData> Included, List<IMcsNominationData> Excluded) SplitByPickOrder()
     {
-        var nominations = NominationManager.NominatedMaps.Values.ToList();
-
-        var ordered = nominations
-            .Where(n => n.IsForceNominated)
-            .Concat(nominations
-                .Where(n => !n.IsForceNominated)
-                .OrderByDescending(n => n.NominationParticipants.Count))
-            .ToList();
+        var ordered = NominationPickOrder.All(NominationManager.NominatedMaps.Values);
 
         int slots = GetAvailableMapSlots();
         var included = new List<IMcsNominationData>();
