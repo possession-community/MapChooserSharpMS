@@ -72,7 +72,8 @@ Notes:
 - All pick events fire synchronously on the game thread. Only the eligibility filter of the built-in random pick runs on a worker thread.
 - Nominations that do not make it into the final candidate list are recorded in the audit as `not_picked` (see [Audit System](AUDIT.md)).
 - `!nomlist` mirrors this pick order and shows a separator line above the entries that would not make it into the vote (over capacity or below `MinNominationCountForVote`). Pick-override events cannot be predicted and are not reflected.
-- Whenever a nomination succeeds while the nomination count exceeds the available map slots (`MaxMenuElements`, minus one for the *Extend* option while the extend budget remains), every current nominator is notified in chat that maps are picked by nomination count (ties: earliest nomination first) and that `!unnom` cancels their nomination.
+- Whenever a nomination succeeds while the nominations that can enter the vote (admin nominations, and those at or above `MinNominationCountForVote`) exceed the available map slots, every current nominator is notified in chat that maps are picked by nomination count (ties: earliest nomination first) and that `!unnom` cancels their nomination.
+- The available map slots are `MaxMenuElements` minus one for the *Extend* / *Don't Change* option. *Extend* counts while the extend budget remains; *Don't Change* counts once an RTV vote has been initiated (countdown included). Before that the next vote is assumed to be the scheduled one, so if an RTV passes after the extend budget is used up, `!nomlist` drops to one slot fewer.
 
 ## Vote Menu Layout
 

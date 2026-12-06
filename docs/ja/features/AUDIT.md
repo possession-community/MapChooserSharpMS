@@ -62,7 +62,7 @@ MapChooserSharpMS はサーバーイベントを SurrealDB (Wuling 経由) に�
 | `voted_lost` | 投票候補に含まれたが、落選した |
 | `not_picked` | 投票候補に選ばれなかった (スロット上限や閾値でフィルタ) |
 | `cancelled_by_admin` | 管理者がノミネートを削除した (`!nominate_removemap`) |
-| `cancelled_by_self` | プレイヤーが自分のノミネートを取り消した (`!unnominate`) |
+| `cancelled_by_self` | プレイヤーが自分のノミネートを取り消した (`!unnominate`、切断、別のマップへの乗り換え)。最後の参加者が抜けてノミネート自体が消えた場合も含む |
 
 ### mcs_audit_vote
 
