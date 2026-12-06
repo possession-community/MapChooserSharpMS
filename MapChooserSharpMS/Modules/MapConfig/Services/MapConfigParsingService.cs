@@ -23,11 +23,13 @@ internal sealed class MapConfigParsingService : IMapConfigParsingService
 
     public IMapConfigParsingResult? ParseConfigs(string configPath)
     {
-        var documents = LoadTomlDocuments(configPath, Warnings);
-        if (documents.Count == 0)
+        var loaded = LoadTomlDocuments(configPath, Warnings);
+        if (loaded.Count == 0)
             return null;
 
-        return ParseConfigsFromDocuments(documents);
+        return ParseConfigsFromDocuments(
+            loaded.Select(d => d.Document).ToList(),
+            loaded.Select(d => d.Source).ToList());
     }
 
     /// <summary>
@@ -38,15 +40,27 @@ internal sealed class MapConfigParsingService : IMapConfigParsingService
         return ParseConfigsFromDocuments([document]);
     }
 
-    internal IMapConfigParsingResult? ParseConfigsFromDocuments(List<TomlDocument> documents)
+    /// <param name="documents">Documents in load order (see <see cref="GetTomlFilesInLoadOrder"/>).</param>
+    /// <param name="sourceNames">Display name of each document, for warnings.</param>
+    internal IMapConfigParsingResult? ParseConfigsFromDocuments(
+        List<TomlDocument> documents, IReadOnlyList<string>? sourceNames = null)
     {
         // Phase 1: Collect all sections from all documents
         var allSections = new List<(string FullKey, TomlSectionType Type, TomlDocumentNode Node)>();
+        var sectionSources = new List<string>();
 
-        foreach (var doc in documents)
+        for (int i = 0; i < documents.Count; i++)
         {
-            CollectSections(doc.RootNode, "", allSections);
+            int before = allSections.Count;
+            CollectSections(documents[i].RootNode, "", allSections);
+
+            string source = sourceNames is not null && i < sourceNames.Count ? sourceNames[i] : $"document #{i + 1}";
+            for (int s = before; s < allSections.Count; s++)
+                sectionSources.Add(source);
         }
+
+        // Phase 1.25: One definition per map / group / Default (last in load order)
+        allSections = DeduplicateTopLevelSections(allSections, sectionSources);
 
         // Phase 1.5: Drop top-level sections that are not valid map configs.
         // The Default/Groups sections live under the MapChooserSharpSettings
@@ -744,43 +758,160 @@ internal sealed class MapConfigParsingService : IMapConfigParsingService
         };
     }
 
-    private static List<TomlDocument> LoadTomlDocuments(string configPath, List<string> warnings)
+    /// <summary>
+    /// The map config files that are loaded, in load order.
+    /// Pattern 1: <c>maps.toml</c> alone when it exists.
+    /// Pattern 2: every .toml under the directory (recursive), sorted by
+    /// relative path (ordinal, '/' separators) so the order is the same on
+    /// every file system. When a section is defined in more than one file,
+    /// this order decides which one wins.
+    /// </summary>
+    internal static List<string> GetTomlFilesInLoadOrder(string configPath)
     {
-        var documents = new List<TomlDocument>();
         var mapsTomlPath = Path.Combine(configPath, "maps.toml");
 
         if (File.Exists(mapsTomlPath))
+            return [mapsTomlPath];
+
+        if (!Directory.Exists(configPath))
+            return [];
+
+        return Directory.GetFiles(configPath, "*.toml", SearchOption.AllDirectories)
+            .OrderBy(f => ToSourceName(configPath, f), StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static string ToSourceName(string configPath, string filePath)
+        => Path.GetRelativePath(configPath, filePath).Replace('\\', '/');
+
+    private static List<(string Source, TomlDocument Document)> LoadTomlDocuments(string configPath, List<string> warnings)
+    {
+        var documents = new List<(string Source, TomlDocument Document)>();
+
+        foreach (var file in GetTomlFilesInLoadOrder(configPath))
         {
-            // Pattern 1: Single file
             try
             {
-                var doc = CsTomlFileSerializer.Deserialize<TomlDocument>(mapsTomlPath);
-                documents.Add(doc);
+                var doc = CsTomlFileSerializer.Deserialize<TomlDocument>(file);
+                documents.Add((ToSourceName(configPath, file), doc));
             }
             catch (Exception ex)
             {
-                warnings.Add($"Failed to parse TOML file '{mapsTomlPath}': {ex.Message}");
-            }
-        }
-        else if (Directory.Exists(configPath))
-        {
-            // Pattern 2: All .toml files in directory recursively
-            var tomlFiles = Directory.GetFiles(configPath, "*.toml", SearchOption.AllDirectories);
-            foreach (var file in tomlFiles)
-            {
-                try
-                {
-                    var doc = CsTomlFileSerializer.Deserialize<TomlDocument>(file);
-                    documents.Add(doc);
-                }
-                catch (Exception ex)
-                {
-                    warnings.Add($"Failed to parse TOML file '{file}': {ex.Message}");
-                }
+                warnings.Add($"Failed to parse TOML file '{file}': {ex.Message}");
             }
         }
 
         return documents;
+    }
+
+    /// <summary>
+    /// When the same map, group or Default section is defined more than once
+    /// (usually in different files), keeps only one definition and warns:
+    /// the last one in load order that has keys of its own. Without this,
+    /// parts of the parser kept the first definition and others the last,
+    /// mixing settings from both.
+    /// A file that only holds a sub-section (e.g. <c>[ze_x.DaySettings.Night]</c>)
+    /// still yields an implicit, key-less <c>[ze_x]</c> table; such tables
+    /// never replace a definition with keys, so DaySettings / extra can live
+    /// in their own file. Sub-sections themselves are collected from every
+    /// file as before.
+    /// </summary>
+    private List<(string FullKey, TomlSectionType Type, TomlDocumentNode Node)> DeduplicateTopLevelSections(
+        List<(string FullKey, TomlSectionType Type, TomlDocumentNode Node)> allSections,
+        List<string> sectionSources)
+    {
+        var definitions = new Dictionary<(TomlSectionType Type, string Name), List<int>>(new SectionIdentityComparer());
+
+        for (int i = 0; i < allSections.Count; i++)
+        {
+            var (fullKey, type, _) = allSections[i];
+
+            // Only the table itself ([ze_x], [MapChooserSharpSettings.Groups.G]);
+            // unknown sub-tables classified the same way are left to the
+            // validation below, as before.
+            string? name = type switch
+            {
+                TomlSectionType.Default => "Default",
+                TomlSectionType.GroupSetting when IsGroupTable(fullKey) => TomlSectionClassifier.ExtractGroupName(fullKey),
+                TomlSectionType.MapSetting when !fullKey.Contains('.') => fullKey,
+                _ => null,
+            };
+
+            if (name is null)
+                continue;
+
+            if (!definitions.TryGetValue((type, name), out var indexes))
+                definitions[(type, name)] = indexes = [];
+
+            indexes.Add(i);
+        }
+
+        var dropped = new HashSet<int>();
+        foreach (var ((type, name), indexes) in definitions)
+        {
+            if (indexes.Count < 2)
+                continue;
+
+            var withKeys = indexes.Where(i => HasOwnKeys(allSections[i].Node)).ToList();
+            int kept = withKeys.Count > 0 ? withKeys[^1] : indexes[^1];
+
+            foreach (int i in indexes)
+            {
+                if (i != kept)
+                    dropped.Add(i);
+            }
+
+            if (withKeys.Count < 2)
+                continue;
+
+            string label = type switch
+            {
+                TomlSectionType.Default => "[MapChooserSharpSettings.Default]",
+                TomlSectionType.GroupSetting => $"Group [MapChooserSharpSettings.Groups.{name}]",
+                _ => $"Map [{name}]",
+            };
+            var sources = withKeys.Select(i => sectionSources[i]).ToList();
+
+            Warnings.Add($"{label} is defined {withKeys.Count} times ({string.Join(", ", sources)}); " +
+                         $"only the last one ({sources[^1]}) is used");
+        }
+
+        if (dropped.Count == 0)
+            return allSections;
+
+        return allSections.Where((_, i) => !dropped.Contains(i)).ToList();
+    }
+
+    // Same leaf test as CollectSections: a key with a value (not a sub-table).
+    private static bool HasOwnKeys(TomlDocumentNode node)
+    {
+        foreach (var kv in node.GetNodeEnumerator())
+        {
+            bool isLeafValue;
+            try { isLeafValue = kv.Value.HasValueOnly; }
+            catch { isLeafValue = false; }
+
+            if (isLeafValue)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsGroupTable(string fullKey)
+        => fullKey.Length > GroupsKeyPrefix.Length
+           && fullKey.StartsWith(GroupsKeyPrefix, StringComparison.Ordinal)
+           && fullKey.IndexOf('.', GroupsKeyPrefix.Length) < 0;
+
+    private const string GroupsKeyPrefix = "MapChooserSharpSettings.Groups.";
+
+    private sealed class SectionIdentityComparer : IEqualityComparer<(TomlSectionType Type, string Name)>
+    {
+        public bool Equals((TomlSectionType Type, string Name) x, (TomlSectionType Type, string Name) y)
+            => x.Type == y.Type && StringComparer.OrdinalIgnoreCase.Equals(x.Name, y.Name);
+
+        public int GetHashCode((TomlSectionType Type, string Name) obj)
+            => HashCode.Combine(obj.Type, StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name));
     }
 
     internal record MapConfigParsingResult(
