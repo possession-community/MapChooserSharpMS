@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using MapChooserSharpMS.Modules.EventManager;
+using MapChooserSharpMS.Modules.MapConfig;
 using MapChooserSharpMS.Modules.EventManager.Events.Nomination;
 using MapChooserSharpMS.Shared.Events.Nomination;
 using MapChooserSharpMS.Shared.MapConfig;
@@ -103,9 +104,7 @@ internal sealed class NominationMenuManagementService : INominationMenuManagemen
 
     private List<IMapConfig> GetAllMaps()
     {
-        return _mapConfigProvider.GetMapConfigs()
-            .Select(kv => kv.Value.First().MapConfig)
-            .ToList();
+        return _mapConfigProvider.GetResolvedMapConfigs().Values.ToList();
     }
 
     public void ShowRemoveNominationMenu(IGameClient client, List<IMcsNominationData> configs)

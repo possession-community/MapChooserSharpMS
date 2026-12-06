@@ -324,6 +324,12 @@ When `ForceOverride` is enabled, it takes the highest priority, ignoring the nor
 ForceOverride enabled: ForceOverride (ordered by priority) > OverrideMap > Map > OverrideGroup > Group > Default
 ```
 
+### When DaySettings Are Evaluated
+
+DaySettings are matched against the day and time at the moment a setting is used. Nominations (both by map name and from the menu), the random pick of vote candidates, and the settings applied when a map starts (extends, cooldowns, etc.) each use the config that matches at that moment.
+
+A nomination, however, keeps the config from the moment it was made until the vote. If a DaySettings time range switches between the nomination and the vote, the nomination-time value is used to decide whether it enters the vote (`MinNominationCountForVote`).
+
 ### DaySettings Properties
 
 In a DaySettings section, you can specify the following override control properties along with existing map/group config properties such as `Cooldown` and `MinPlayers`. The specified properties override the base settings when conditions match.

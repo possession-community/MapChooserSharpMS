@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using MapChooserSharpMS.Modules.EventManager;
 using MapChooserSharpMS.Modules.EventManager.Events.MapVote;
+using MapChooserSharpMS.Modules.MapConfig;
 using MapChooserSharpMS.Shared.Events;
 using McsCancellableEvent = MapChooserSharpMS.Shared.Events.McsCancellableEvent;
 using MapChooserSharpMS.Modules.MapCycle.Services;
@@ -694,11 +695,7 @@ internal sealed class MapVoteControllingService : IMapVoteControllingService
             return;
         }
 
-        var allConfigs = _mapConfigProvider.GetMapConfigs()
-            .ToDictionary(
-                kv => kv.Key,
-                kv => kv.Value.First().MapConfig,
-                StringComparer.OrdinalIgnoreCase);
+        var allConfigs = _mapConfigProvider.GetResolvedMapConfigs();
 
         var pickParams = new MapVoteRandomMapPickParams(_plugin, _moduleBase, remaining, allConfigs);
 
