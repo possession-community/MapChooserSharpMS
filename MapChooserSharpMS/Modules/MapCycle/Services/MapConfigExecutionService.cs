@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using MapChooserSharpMS.Modules.PluginConfig.Enums;
 using MapChooserSharpMS.Shared.MapConfig;
 using Microsoft.Extensions.Logging;
@@ -60,18 +61,35 @@ internal sealed class MapConfigExecutionService
             return;
         }
 
-        foreach (var group in mapConfig.GroupSettings)
+        foreach (var (groupName, filePath) in MatchGroupCfgFiles(cfgFiles, mapConfig.GroupSettings.Select(g => g.GroupName)))
         {
-            foreach (string filePath in cfgFiles)
-            {
-                string fileName = Path.GetFileNameWithoutExtension(filePath);
-                if (string.Equals(fileName, group.GroupName, StringComparison.OrdinalIgnoreCase))
-                {
-                    Exec(ToExecPath(_groupCfgDirectory, GroupCfgSubDir, filePath), $"group:{group.GroupName}");
-                }
-            }
+            Exec(ToExecPath(_groupCfgDirectory, GroupCfgSubDir, filePath), $"group:{groupName}");
         }
     }
+
+    /// <summary>
+    /// Group cfgs in GroupSettings order; files with the same name in
+    /// different subfolders in path order.
+    /// </summary>
+    internal static List<(string GroupName, string FilePath)> MatchGroupCfgFiles(
+        string[] cfgFiles, IEnumerable<string> groupNames)
+    {
+        var sortedFiles = cfgFiles.OrderBy(NormalizedPath, StringComparer.Ordinal).ToList();
+        var results = new List<(string GroupName, string FilePath)>();
+
+        foreach (string groupName in groupNames)
+        {
+            foreach (string filePath in sortedFiles)
+            {
+                if (string.Equals(Path.GetFileNameWithoutExtension(filePath), groupName, StringComparison.OrdinalIgnoreCase))
+                    results.Add((groupName, filePath));
+            }
+        }
+
+        return results;
+    }
+
+    private static string NormalizedPath(string path) => path.Replace('\\', '/');
 
     private void ExecuteMapConfigs(string mapName, McsMapConfigExecutionType executionType)
     {
@@ -127,20 +145,14 @@ internal sealed class MapConfigExecutionService
 
         // Generic cfgs first (shorter name = broader match), exact-match cfg
         // always last so its values override every partial/prefix cfg.
-        results.Sort((a, b) =>
-        {
-            string nameA = Path.GetFileNameWithoutExtension(a);
-            string nameB = Path.GetFileNameWithoutExtension(b);
-
-            bool exactA = string.Equals(nameA, mapName, StringComparison.OrdinalIgnoreCase);
-            bool exactB = string.Equals(nameB, mapName, StringComparison.OrdinalIgnoreCase);
-            if (exactA != exactB)
-                return exactA ? 1 : -1;
-
-            return nameA.Length.CompareTo(nameB.Length);
-        });
-
-        return results;
+        // Same length: by file name, then by path (same name in different
+        // subfolders), so the order never depends on the file system.
+        return results
+            .OrderBy(p => string.Equals(Path.GetFileNameWithoutExtension(p), mapName, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(p => Path.GetFileNameWithoutExtension(p).Length)
+            .ThenBy(p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(NormalizedPath, StringComparer.Ordinal)
+            .ToList();
     }
 
     private void Exec(string cfgRelativePath, string label)

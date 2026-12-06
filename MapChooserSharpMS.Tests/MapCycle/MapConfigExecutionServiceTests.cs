@@ -73,6 +73,56 @@ public class MapConfigExecutionServiceTests
     }
 
     [Fact]
+    public void SameLength_OrderedByFileName_RegardlessOfInputOrder()
+    {
+        // "de_", "st2" and "ust" are all 3 characters long and part of the map name.
+        var a = MapConfigExecutionService.MatchCfgFiles(Files("ust", "de_", "st2", "de_dust2"), "de_dust2", McsMapConfigExecutionType.PartialMatch);
+        var b = MapConfigExecutionService.MatchCfgFiles(Files("st2", "de_dust2", "ust", "de_"), "de_dust2", McsMapConfigExecutionType.PartialMatch);
+
+        Assert.Equal(["de_", "st2", "ust", "de_dust2"], Names(a));
+        Assert.Equal(Names(a), Names(b));
+    }
+
+    [Fact]
+    public void SameName_InDifferentSubfolders_OrderedByPath()
+    {
+        string[] files =
+        [
+            Path.Combine("cfg", "mcsms", "maps", "z", "de_.cfg"),
+            Path.Combine("cfg", "mcsms", "maps", "a", "de_.cfg"),
+            Path.Combine("cfg", "mcsms", "maps", "m", "de_.cfg"),
+        ];
+
+        var result = MapConfigExecutionService.MatchCfgFiles(files, "de_dust2", McsMapConfigExecutionType.StartWithMatch);
+
+        Assert.Equal(
+            ["a", "m", "z"],
+            result.Select(p => Path.GetFileName(Path.GetDirectoryName(p))).ToList());
+    }
+
+    [Fact]
+    public void GroupCfgs_InGroupOrder_SameNameByPath()
+    {
+        string[] files =
+        [
+            Path.Combine("cfg", "mcsms", "groups", "z", "Easy.cfg"),
+            Path.Combine("cfg", "mcsms", "groups", "Hard.cfg"),
+            Path.Combine("cfg", "mcsms", "groups", "a", "easy.cfg"),
+            Path.Combine("cfg", "mcsms", "groups", "Other.cfg"),
+        ];
+
+        var result = MapConfigExecutionService.MatchGroupCfgFiles(files, ["Hard", "Easy"]);
+
+        Assert.Equal(
+            [
+                ("Hard", Path.Combine("cfg", "mcsms", "groups", "Hard.cfg")),
+                ("Easy", Path.Combine("cfg", "mcsms", "groups", "a", "easy.cfg")),
+                ("Easy", Path.Combine("cfg", "mcsms", "groups", "z", "Easy.cfg")),
+            ],
+            result);
+    }
+
+    [Fact]
     public void MatchIsCaseInsensitive()
     {
         var files = Files("DE_DUST2");

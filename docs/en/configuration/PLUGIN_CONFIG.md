@@ -63,7 +63,7 @@ csgo/cfg/mcsms/
 
 Both directories are scanned **recursively** — subdirectories are free for organization (e.g. `maps/ze/`, `maps/surf/`) and directory names are ignored; only the cfg **file name** is used for matching.
 
-**Execution order:** Group cfgs first (in config order), then map cfgs. Map settings override group settings. Map cfgs run from generic to specific (shortest filename first), and an exact-match cfg always runs **last** so its values override every prefix/partial cfg. If the same file name exists in multiple subdirectories, all of them are executed.
+**Execution order:** Group cfgs first (in config order), then map cfgs. Map settings override group settings. Map cfgs run from generic to specific (shortest filename first), and an exact-match cfg always runs **last** so its values override every prefix/partial cfg. Map cfgs with file names of the same length run in file name order (case-insensitive). If the same file name exists in multiple subdirectories, all of them (map and group cfgs alike) are executed in path order under `cfg/mcsms/`. The order never depends on the OS or file system.
 
 **Matching modes** (`MapConfigExecutionType`, map cfgs only — group cfgs always match the group name exactly):
 - `ExactMatch` — Only executes `<mapname>.cfg` (case-insensitive)
